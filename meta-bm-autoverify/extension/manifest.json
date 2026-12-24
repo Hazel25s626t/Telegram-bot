@@ -1,0 +1,18 @@
+{
+  "manifest_version": 3,
+  "name": "Meta BM AutoVerify",
+  "short_name": "BM AutoVerify",
+  "version": "1.0.0",
+  "description": "Fills Meta Business verification forms from your genuine business documents, pauses for OTP and CAPTCHA, and submits only with your approval.",
+  "minimum_chrome_version": "120",
+  "icons": { "16": "icons/icon16.png", "32": "icons/icon32.png", "48": "icons/icon48.png", "128": "icons/icon128.png" },
+  "action": { "default_popup": "popup.html", "default_title": "Meta BM AutoVerify", "default_icon": { "16": "icons/icon16.png", "32": "icons/icon32.png" } },
+  "background": { "service_worker": "background.js", "type": "module" },
+  "options_ui": { "page": "options.html", "open_in_tab": true },
+  "permissions": ["storage", "scripting"],
+  "host_permissions": ["https://business.facebook.com/*"],
+  "content_security_policy": {
+    "extension_pages": "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; font-src 'self' data: blob:; connect-src 'self' blob: data:; object-src 'none'; frame-src blob:; base-uri 'none'; form-action 'none'"
+  },
+  "incognito": "not_allowed"
+}
