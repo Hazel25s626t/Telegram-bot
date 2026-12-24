@@ -1,0 +1,26 @@
+{
+  "name": "meta-bm-autoverify",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Development tooling for the Meta BM AutoVerify Chrome extension. The extension itself needs no install step.",
+  "type": "module",
+  "engines": { "node": ">=20.12" },
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "test:e2e": "node test/e2e/run.mjs",
+    "vendor": "node tools/vendor.mjs",
+    "build:addresses": "node tools/build-addresses.mjs",
+    "package": "node tools/package.mjs"
+  },
+  "devDependencies": {
+    "@devzoy/indian-pincode-geo": "2.1.0",
+    "@tesseract.js-data/eng": "1.0.0",
+    "@tesseract.js-data/hin": "1.0.0",
+    "@vishivish18/india-states-cities": "0.2.0",
+    "pdfjs-dist": "6.5.438",
+    "puppeteer-core": "26.3.0",
+    "react": "18.3.1",
+    "react-dom": "18.3.1",
+    "tesseract.js": "7.0.0"
+  }
+}
