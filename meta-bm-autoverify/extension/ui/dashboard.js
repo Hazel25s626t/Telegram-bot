@@ -3,7 +3,7 @@ import { getProfile, listProfiles, syntheticRegistry, validateProfile } from '..
 import { loadAddressBook } from '../address-generator.js';
 import { DOC_TYPES } from '../lib/field-extractor.js';
 import { listDocuments } from '../document-manager.js';
-import { getLog, getWorkflow } from '../lib/state.js';
+import { getLog, getPortfolios, getSettings, getWorkflow } from '../lib/state.js';
 import { STEP_LABEL, STEPS } from '../verification-workflow.js';
 
 const CONTINUE = { portfolio: 'This is the right portfolio', captcha: 'I have completed it', otp: 'I have completed it', login: 'I have completed it', documents: 'Documents are attached', consistency: 'Continue anyway', 'use-case': 'I have chosen' };
@@ -46,6 +46,19 @@ export async function dashboard(ctx) {
     put(picker, sel);
   }
 
+  /** Portfolios on the open Meta page. The user picks one; the workflow then only works on that one. */
+  async function portfolioSection() {
+    const { list, readAt } = await getPortfolios(); const { selectedPortfolio: sel } = await getSettings();
+    const rows = list.map((p) => h('li', {}, h('div', { class: 'row between' }, h('span', {}, `${p.name} (ID ${p.id})`),
+      sel?.id === p.id ? h('span', { class: 'tag good' }, 'Selected') : busy('Use this portfolio', async () => { await command('portfolio:select', p); await drawNow(); }, 'small'))));
+    return h('div', { class: 'section' }, h('h2', {}, 'Business portfolio'),
+      h('p', { class: 'hint' }, 'Reads the portfolios named on the Meta tab you have open. Only the page is read: no cookies, tokens or network calls.'),
+      h('div', { class: 'row' }, busy('Read portfolios from the Meta tab', async () => { await command('portfolios:refresh'); await drawNow(); }, 'primary'),
+        sel ? busy('Clear selection', async () => { await command('portfolio:clear'); await drawNow(); }, 'small') : null),
+      sel ? h('p', { class: 'hint' }, `Working on: ${sel.name || 'unnamed'} (ID ${sel.id}).`) : h('p', { class: 'hint' }, 'No portfolio chosen. The workflow uses whichever portfolio is open.'),
+      list.length ? h('ul', { class: 'items' }, rows) : h('p', { class: 'hint' }, readAt ? 'No portfolio links were found on the Meta page. Open Business settings and read again.' : 'No list yet. Open Business settings in a Meta tab, then read the list.'));
+  }
+
   async function idle() {
     const p = profiles.find((x) => x.id === ctx.profileId);
     if (!p) return h('div', { class: 'empty' }, h('h2', {}, 'Add your business to begin'), h('p', {}, 'Import a Udyam, GST or incorporation certificate and the details are read for you, or type them in.'),
@@ -56,7 +69,7 @@ export async function dashboard(ctx) {
     return h('div', { class: 'section' }, h('h2', {}, 'Before you start'), h('ul', { class: 'items' },
       line(!errors, 'Business profile', errors ? `${errors} ${errors === 1 ? 'problem' : 'problems'} to fix` : 'All required details are filled in', button(errors ? 'Fix' : 'View', () => ctx.go('profiles', { edit: p.id }), 'small')),
       line(docs.length > 0, 'Supporting documents', docs.length ? `${docs.length} imported` : 'None imported yet', button('Documents', () => ctx.go('documents'), 'small'))),
-    h('p', { class: 'hint' }, 'You also need full control of the portfolio, and to be logged in to Meta in this browser.'));
+    h('p', { class: 'hint' }, 'You also need full control of the portfolio, and to be logged in to Meta in this browser.'), await portfolioSection());
   }
 
   function fieldItems(s) {

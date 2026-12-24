@@ -58,6 +58,7 @@ export function normalizeProfile(input) {
   if (p.incorporationDate) p.incorporationDate = toIsoDate(p.incorporationDate) || p.incorporationDate;
   p.pincode = p.pincode.replace(/\s/g, '');
   p.country = 'India';
+  p.entityType ||= 'sole_proprietorship';   // default business type, as instructed
   if (!ID_KEYS.includes(p.metaIdKey) || !p[p.metaIdKey]) p.metaIdKey = '';
   return p;
 }

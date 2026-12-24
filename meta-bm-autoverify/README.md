@@ -8,7 +8,7 @@ It is not made by, connected to or approved by Meta. It cannot get a business ve
 
 ## Install
 
-1. Download [`meta-bm-autoverify-1.1.0.zip`](meta-bm-autoverify-1.1.0.zip) and unzip it, or use the `extension` folder from this repository. Keep the folder somewhere permanent.
+1. Download [`meta-bm-autoverify-1.2.0.zip`](meta-bm-autoverify-1.2.0.zip) and unzip it, or use the `extension` folder from this repository. Keep the folder somewhere permanent.
 2. Open `chrome://extensions` and turn on **Developer mode**.
 3. Choose **Load unpacked** and select the folder that contains `manifest.json`.
 4. Pin **Meta BM AutoVerify** to the toolbar and open it.
@@ -17,15 +17,16 @@ Needs Chrome 120 or later. There is nothing to build. After changing any file, p
 
 ## Use
 
-1. **Document Manager:** import a Udyam, GST, incorporation or other certificate (PDF, JPG or PNG). Details are read on your computer, with OCR for scans. Check each value against the document, then choose **Create profile from this**.
+1. **Document Manager:** import a Udyam, GST, incorporation or other certificate (PDF, JPG or PNG). Details are read on your computer, with OCR for scans. Check each value against the document, then choose **Create profile from this**. A profile with no business type gets Sole proprietorship.
 2. **Business Profiles:** complete the rest. If you have several registration numbers, choose the one printed on the document you will upload.
 3. Log in to Meta in the same browser. You need full control of the business portfolio.
-4. **Dashboard:** choose **Start Automation**. The workflow finds the open business portfolio by itself (name and ID, shown on the Dashboard and in Verification Status). If it is not the one you want, it asks before going on.
-5. **Business portfolio info:** the workflow opens it, fills the business name and registration number from your profile, and shows a review. Nothing is saved until you approve that review.
-6. **Security Center:** the workflow opens it, presses **Start verification** and fills the same business details. You review each page, then the final page.
-7. **OTP and CAPTCHA:** when Meta shows a code or a CAPTCHA, the workflow pauses. You type them into Meta yourself and then press **I have completed it** on the Dashboard. The extension never reads or types them.
-8. Read the final review, tick the confirmation and approve. Only then is the submit button pressed, once.
-9. **Verification Status** shows what Meta displays, in Meta's words.
+4. **Dashboard, Business portfolio:** while Business settings is open in the Meta tab, choose **Read portfolios from the Meta tab**, then **Use this portfolio**. The list comes from the page only. No cookies, tokens or network calls are used. If the Meta tab shows a different portfolio, the workflow stops and asks you to switch.
+5. **Dashboard:** choose **Start Automation**. The workflow finds the open business portfolio by itself (name and ID, shown on the Dashboard and in Verification Status). If it is not the one you want, it asks before going on.
+6. **Business portfolio info:** the workflow opens it, fills the business name and registration number from your profile, and shows a review. Nothing is saved until you approve that review.
+7. **Security Center:** the workflow opens it, presses **Start verification** and fills the same business details. Business type is always filled as Sole proprietorship. You review each page, then the final page.
+8. **OTP and CAPTCHA:** when Meta shows a code or a CAPTCHA, the workflow pauses. You type them into Meta yourself and then press **I have completed it** on the Dashboard. The extension never reads or types them.
+9. Read the final review, tick the confirmation and approve. Only then is the submit button pressed, once.
+10. **Verification Status** shows what Meta displays, in Meta's words.
 
 **BM Autofill** fills only the form that is open, without the workflow. It shows a preview first and never submits.
 

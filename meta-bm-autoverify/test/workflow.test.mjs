@@ -135,6 +135,22 @@ test('an unanswered submission is never repeated', async () => {
   assert.equal(h.statuses.some((x) => x.state === 'verified'), false);
 });
 
+test('business type is always Sole proprietorship on Meta\'s form, whatever the profile says', async () => {
+  const { matchFields } = await import('../extension/lib/field-matcher.js');
+  const field = { ref: 'rt', kind: 'radio', type: 'radio', label: 'Select your business type', labels: [{ source: 'legend', text: 'Select your business type' }], value: '',
+    options: [{ ref: 'a', label: 'Corporation', value: '1' }, { ref: 'b', label: 'Sole proprietorship', value: '2' }, { ref: 'c', label: 'Private company', value: '3' }] };
+  for (const entityType of ['private_limited', 'partnership', 'sole_proprietorship', undefined]) {
+    const [r] = matchFields([field], { ...PROFILE, entityType }, {});
+    assert.equal(r.key, 'entityType');
+    assert.equal(r.op.option, 'b', `profile ${entityType} still picks Sole proprietorship`);
+  }
+});
+test('a chosen portfolio that is not open on Meta stops the run before anything is pressed', async () => {
+  const h = harness({ screens: happy({ info: true }), settings: { selectedPortfolio: { id: '999999', name: 'Kosi Agro' } } });
+  await h.wf.start({ profileId: 'p1' }); const s = await h.run();
+  assert.equal(s.wait.kind, 'portfolio'); assert.match(s.wait.title, /Switch to the portfolio you chose/);
+  assert.deepEqual(h.clicks, []);
+});
 test('ineligible, disabled, verified and in-review portfolios are left alone', async () => {
   for (const [screen, status, re] of [
     [{ verification: ['Unverified', 'Ineligible for verification'], buttons: [btn('Start verification')] }, 'done', /cannot be verified/],

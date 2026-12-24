@@ -353,7 +353,13 @@ export class VerificationWorkflow {
   }
 
   async _identify_portfolio(s, scan, age) {
-    const p = s.portfolio; const name = p?.name && !PLACEHOLDER.test(norm(p.name)) ? p.name : '';
+    const p = s.portfolio;
+    // A portfolio chosen by the user in the dashboard must be the one open on Meta.
+    const chosen = (await this.d.settings())?.selectedPortfolio;
+    if (s.mode === 'full' && chosen?.id && p?.id !== chosen.id) {
+      if (!p?.id && age < SETTLE) return this.#save(s);
+      return this.#wait(s, 'portfolio', 'Switch to the portfolio you chose', `You chose \"${chosen.name || `ID ${chosen.id}`}\" (ID ${chosen.id}). ${p?.id ? `Meta shows ID ${p.id}.` : 'Meta does not show a portfolio ID yet.'} Switch to it in the Meta tab, then continue here.`);
+    } const name = p?.name && !PLACEHOLDER.test(norm(p.name)) ? p.name : '';
     // Wait for the name to appear even when the ID is already known: Meta loads the
     // switcher label a few seconds after the page, and the ID alone is not enough.
     if (!name && age < SETTLE) return this.#save(s);

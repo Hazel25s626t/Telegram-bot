@@ -100,7 +100,8 @@ function valueFor(key, profile, field, all) {
     case 'country': return { text: 'India', candidates: ['India', 'IN', 'IND', 'India (IN)'] };
     case 'phoneCode': return { text: '+91', candidates: ['+91', '91', 'India (+91)', 'IN +91', 'India +91', '+91 India', 'IN'] };
     case 'state': { const c = stateCode(profile.state); return c ? { text: profile.state, candidates: stateAliases(c) } : { missing: 'state' }; }
-    case 'entityType': return profile.entityType ? { text: ENTITY_TYPES[profile.entityType], candidates: ENTITY_CHOICES[profile.entityType] } : { missing: 'entityType' };
+    // The user's instruction: Meta's business type is always Sole proprietorship.
+    case 'entityType': return { text: ENTITY_TYPES.sole_proprietorship, candidates: ENTITY_CHOICES.sole_proprietorship };
     case 'phone': {
       const p = checkPhone(profile.phone);
       if (!p.ok) return { missing: 'phone' };
