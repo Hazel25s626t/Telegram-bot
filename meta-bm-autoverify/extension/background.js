@@ -4,7 +4,7 @@ import { loadAddressBook } from './address-generator.js';
 import { listDocuments, originalBytes, uploadBlock } from './document-manager.js';
 import { matchFields } from './lib/field-matcher.js';
 import { bytesToBase64 } from './lib/secure-store.js';
-import { appendLog, appendStatus, clearLog, getSettings, getWorkflow, metaUrl, setWorkflow } from './lib/state.js';
+import { appendLog, appendStatus, clearLog, getPortfolios, getSettings, getWorkflow, metaUrl, savePortfolios, saveSettings, setWorkflow } from './lib/state.js';
 import { DEFAULT_URLS, VerificationWorkflow } from './verification-workflow.js';
 
 const META = 'https://business.facebook.com/';
@@ -113,7 +113,7 @@ const compare = async (profile) => {
 const workflow = new VerificationWorkflow({
   load: getWorkflow, save: setWorkflow, log: appendLog, now: () => Date.now(), settings: getSettings, page, preflight, compare,
   profile: getProfile, recordStatus: appendStatus,
-  urls: async () => { const s = await getSettings(); return { settings: metaUrl(s.settingsUrl) || DEFAULT_URLS.settings, security: metaUrl(s.securityUrl) || DEFAULT_URLS.security }; },
+  urls: async () => { const s = await getSettings(); return { settings: metaUrl(s.settingsUrl) || DEFAULT_URLS.settings, businessInfo: DEFAULT_URLS.businessInfo, security: metaUrl(s.securityUrl) || DEFAULT_URLS.security }; },
 });
 
 /** After every change: keep page watching, the page banner and the toolbar badge in step with the state. */
@@ -175,6 +175,29 @@ async function autofillFill(args) {
 }
 
 const COMMANDS = {
+  // Reads the portfolios named on the Meta tab the user has open. Only the page is read: no cookies, tokens or network calls.
+  'portfolios:refresh': () => act(async () => {
+    const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+    if (!onMeta(tab)) throw new Error('Open Business settings in a Meta tab first, then read the list.');
+    const scan = await scanTab(tab.id);
+    if (scan.loading) throw new Error('The Meta page is still loading. Try again in a moment.');
+    if (scan.unavailable || scan.closed) throw new Error('Open Business settings in a Meta tab first, then read the list.');
+    const seen = new Map();
+    for (const p of [...(scan.portfolioOptions || []), ...(scan.portfolio?.id ? [{ id: scan.portfolio.id, name: scan.portfolio.name || '' }] : [])]) {
+      if (p.id && !seen.has(p.id)) seen.set(p.id, p.name || `Portfolio ${p.id}`);
+    }
+    const list = [...seen].map(([id, name]) => ({ id, name }));
+    await savePortfolios({ list, readAt: Date.now() });
+    await appendLog('info', list.length ? `Read ${list.length} portfolio${list.length === 1 ? '' : 's'} from the Meta page.` : 'No portfolio links were found on the Meta page.');
+    return { list };
+  }),
+  'portfolio:select': (a) => act(async () => {
+    if (!/^\d{5,}$/.test(String(a.id || ''))) throw new Error('That portfolio has no valid ID.');
+    await saveSettings({ selectedPortfolio: { id: String(a.id), name: String(a.name || '').slice(0, 100) } });
+    await appendLog('info', `Selected portfolio "${String(a.name || '').slice(0, 100) || 'unnamed'}".`);
+    return { ok: true };
+  }),
+  'portfolio:clear': () => act(async () => { await saveSettings({ selectedPortfolio: null }); return { ok: true }; }),
   'wf:start': (a) => act(async () => {
     const cur = await getWorkflow();
     if (['running', 'waiting', 'paused'].includes(cur?.status)) throw new Error('Automation is already in progress. Stop it first.');

@@ -56,11 +56,21 @@ function Security() {
     e('section', null, e('h2', null, 'Two-factor authentication'), e('p', null, 'Verified by text message. Domain verified.')), e('section', null, e('h2', null, 'Get Meta Verified'), e('p', null, 'Subscribe to be verified with a badge.'), e(Btn, { onClick: () => { S.wrong = 1; } }, 'Subscribe')),
     open ? ReactDOM.createPortal(e(Dialog, { close: () => setOpen(false), finish: () => { setOpen(false); setStatus('In review'); } }), document.body) : null);
 }
+function BusinessInfo() {
+  // Read-only until Edit. The happy scenario has editable fields; the others show nothing to fill.
+  const [edit, setEdit] = useState(false); const [f, setF] = useState({ name: '', tax: '' });
+  if (scenario() !== 'happy') return e('div', null, e('h1', null, 'Business portfolio info'), e('p', null, 'Business name: Meera Looms'));
+  return e('div', null, e('h1', null, 'Business portfolio info'),
+    edit ? e('div', null, e(TextField, { id: 'bn', label: 'Business name', value: f.name, onChange: (v) => setF((x) => ({ ...x, name: v })) }), e(TextField, { id: 'bt', label: 'Business Tax ID/Registration Number', value: f.tax, onChange: (v) => setF((x) => ({ ...x, tax: v })) }),
+      e(Btn, { onClick: () => { S.info = f; location.assign('/latest/settings/security_center?business_id=' + (q.get('business_id') || '102938475610')); } }, 'Save'))
+      : e('div', null, e('p', null, 'Business name: Meera Looms'), e(Btn, { onClick: () => setEdit(true) }, 'Edit')));
+}
 function App() {
   const [loaded, setLoaded] = useState(false); useEffect(() => { setTimeout(() => setLoaded(true), 500); }, []);
   const sec = location.pathname.endsWith('/security_center');
+  const info = location.pathname.endsWith('/business_info');
   return e('div', null, e('nav', null, e('div', { role: 'button', 'aria-haspopup': 'menu', tabIndex: 0, style: { width: 220, padding: 8, border: '1px solid #999' } }, scenario() === 'other' ? 'Kosi Agro Foods' : 'Meera Looms'), e('input', { type: 'search', placeholder: 'Search' }), e('a', { href: '/latest/settings/security_center?business_id=' + (q.get('business_id') || '102938475610') }, 'Security Center')),
-    loaded ? (sec ? e(Security) : e('main', null, e('h1', null, 'Settings'), e('p', null, 'Manage people, accounts and security for this business portfolio.'))) : e('p', null, 'Loading'));
+    loaded ? (sec ? e(Security) : info ? e(BusinessInfo) : e('main', null, e('h1', null, 'Settings'), e('p', null, 'Manage people, accounts and security for this business portfolio.'))) : e('p', null, 'Loading'));
 }
 if (q.get('scenario')) sessionStorage.scenario = q.get('scenario');
 ReactDOM.createRoot(document.getElementById('root')).render(e(App));

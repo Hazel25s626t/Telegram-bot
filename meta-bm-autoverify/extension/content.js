@@ -217,6 +217,18 @@
     return { id: /^\d{5,}$/.test(id) ? id : '', name, source };
   }
 
+  /** Portfolios named by links on the page (Business settings links carry business_id). Read only. */
+  function portfolioOptions() {
+    const out = new Map();
+    for (const a of document.querySelectorAll('a[href*="business_id="]')) {
+      if (!visible(a)) continue;
+      const id = (a.href.match(/business_id=(\d{5,})/) || [])[1];
+      const name = norm(String(a.innerText || a.getAttribute('aria-label') || '').split('\n')[0]).slice(0, 100);
+      if (id && name && !out.has(id)) out.set(id, name);
+    }
+    return [...out].slice(0, 30).map(([id, name]) => ({ id, name }));
+  }
+
   function errorsIn(root) {
     const out = [...root.querySelectorAll('[role=alert],[aria-live=assertive]')].filter(visible).map(textOf);
     for (const el of root.querySelectorAll('[aria-invalid=true]')) { const t = byIds(el, 'aria-errormessage') || byIds(el, 'aria-describedby'); if (t) out.push(`${names(el)[0]?.text || 'Field'}: ${t}`); }
@@ -233,7 +245,7 @@
     return {
       url: location.origin + location.pathname, path: location.pathname, top: window === window.top, lang: document.documentElement.lang || '',
       ready: document.readyState === 'complete' && (document.body?.innerText || '').trim().length > 40,
-      portfolio: portfolio(), dialogTitle: title, headings: heads,
+      portfolio: portfolio(), portfolioOptions: portfolioOptions(), dialogTitle: title, headings: heads,
       onSecurityCenter: /\/security(_center)?\b/.test(location.pathname) || [...document.querySelectorAll('h1,h2,[role=heading]')].some((h) => visible(h) && /^security cent(er|re)$/i.test(textOf(h))),
       securityLink: link ? { ref: refFor(link, 'link', textOf(link)), text: textOf(link) || norm(link.getAttribute('aria-label')) } : null,
       verification: verificationLines(), dialogLines: dialog ? lines(dialog) : [],

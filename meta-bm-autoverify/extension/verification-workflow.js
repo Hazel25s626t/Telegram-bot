@@ -11,6 +11,7 @@ import { fieldKey, matchFields, NEEDS_YOU, norm } from './lib/field-matcher.js';
 export const STEPS = [
   ['open_settings', 'Open Meta Business Settings'],
   ['identify_portfolio', 'Identify the business portfolio'],
+  ['fill_business_info', 'Fill in Business information'],
   ['open_security_center', 'Go to Security Center'],
   ['read_status', 'Read the verification status'],
   ['check_eligibility', 'Check that verification is available'],
@@ -32,7 +33,12 @@ export const STEP_LABEL = Object.fromEntries(STEPS.map((s) => [s.id, s.label]));
 export const STATUS_LABEL = {
   verified: 'Verified', in_review: 'In review', rejected: 'Not approved', action_needed: 'Action needed', unverified: 'Not verified', unknown: 'Could not be read',
 };
-export const DEFAULT_URLS = { settings: 'https://business.facebook.com/latest/settings/', security: 'https://business.facebook.com/latest/settings/security_center' };
+export const DEFAULT_URLS = { settings: 'https://business.facebook.com/latest/settings/', businessInfo: 'https://business.facebook.com/latest/settings/business_info', security: 'https://business.facebook.com/latest/settings/security_center' };
+
+/** Identifies one Meta page, so the same field name on two pages is kept as two entries. */
+function pageKey(scan) {
+  return `${scan.path || ''}|${scan.dialogTitle || scan.headings?.[0] || ''}`;
+}
 
 // ---- reading the page ----
 const NOT_A_STATUS = /meta verified|get verified|to be verified|once (you'?re|your|it'?s)? ?.{0,20}verified|verified (badge|businesses|domain)|domain|if (you|your)|when (you|your)|learn (more|how)|how to|need(s)? to be verified|must be|what is|why /;
@@ -129,7 +135,7 @@ export class VerificationWorkflow {
   async #log(level, msg, s) { await this.d.log(level, msg, s?.step); }
   #go(s, step) {
     if (s.step !== step) { if (ORDER[step] > ORDER[s.step] && !s.done.includes(s.step)) s.done.push(s.step); s.step = step; }
-    s.stepAt = this.d.now(); s.pending = null; s.rounds = 0;
+    s.stepAt = this.d.now(); s.pending = null; s.rounds = 0; s.attempts = {};
   }
   async #wait(s, kind, title, detail, extra = {}) {
     s.status = 'waiting';
@@ -160,7 +166,8 @@ export class VerificationWorkflow {
       if (blocking.length) throw Object.assign(new Error(`Fix the business profile before starting: ${blocking.map((i) => i.message).join(' ')}`), { issues: blocking });
     }
     const s = { runId: crypto.randomUUID(), mode, profileId: profileId || null, status: 'running', step: 'open_settings', done: [], stepAt: now, startedAt: now,
-      tabId: null, portfolio: null, statusRead: null, wait: null, pending: null, decisions: {}, acks: [], attachments: [], fields: [], entered: [], review: null, submitted: null, attempts: {}, rounds: 0, message: '' };
+      tabId: null, portfolio: null, statusRead: null, wait: null, pending: null, decisions: {}, acks: [], attachments: [], fields: [], entered: [], review: null, businessReview: null,
+      triedInfo: false, infoEditing: false, infoDone: false, submitted: null, attempts: {}, rounds: 0, message: '' };
     const urls = await this.d.urls();
     s.tabId = await this.d.page.open(tabId, urls.settings);
     await this.#log('info', mode === 'full' ? `Started for ${profile.legalName}.` : 'Checking the verification status.', s);
@@ -225,7 +232,9 @@ export class VerificationWorkflow {
   /** Presses the reviewed button, only if the page is still exactly what you approved. */
   async approve(approvedHash) {
     const s = await this.d.load();
-    if (s?.status !== 'waiting' || s.wait?.kind !== 'review' || !s.review) throw new Error('There is nothing to approve right now.');
+    if (s?.status !== 'waiting' || s.wait?.kind !== 'review') throw new Error('There is nothing to approve right now.');
+    if (s.businessReview) return this.#approveBusiness(approvedHash, s);
+    if (!s.review) throw new Error('There is nothing to approve right now.');
     if (s.review.hash !== approvedHash) throw new Error('The review has changed. Read it again before approving.');
     await this.d.page.focus(s.tabId);
     const scan = await this.d.page.scan(s.tabId);
@@ -248,6 +257,29 @@ export class VerificationWorkflow {
     if (final) { s.submitted = { at: this.d.now(), button: button.text }; this.#go(s, 'track_status'); }
     s.pending = { sig: pageSignature(scan), at: this.d.now(), label: button.text, final };
     return this.#save(s);
+  }
+
+  /** Approves saving the Business information page that fill_business_info prepared. */
+  async #approveBusiness(approvedHash, s) {
+    if (s.businessReview.hash !== approvedHash) throw new Error('The review has changed. Read it again before approving.');
+    await this.d.page.focus(s.tabId);
+    const scan = await this.d.page.scan(s.tabId);
+    if (scan.unavailable || scan.challenge) { s.wait = null; s.status = 'running'; s.businessReview = null; s.infoEditing = false; await this.#save(s); return this.tick(); }
+    const button = (scan.buttons || []).find((b) => { const t = norm(b.text); return !b.disabled && (classifyAction(t) === 'commit' || /^save|update$/i.test(t)); });
+    const same = button && (await reviewHash(scan, button)) === approvedHash;
+    if (!same) {
+      s.wait = null; s.status = 'running'; s.businessReview = null; this.#go(s, 'fill_business_info');
+      await this.#log('warning', 'The business details changed after the review, so nothing was saved. Preparing a new review.', s);
+      await this.#save(s);
+      return this.tick();
+    }
+    await this.#log('info', `You approved saving the business details.`, s);
+    const ok = await this.d.page.click(s.tabId, button.ref, button.text);
+    if (!ok) return this.#wait(s, 'button', `"${button.text}" could not be pressed`, 'Press it yourself on the Meta page, then continue here.');
+    s.status = 'running'; s.wait = null; s.businessReview = null; s.infoDone = true;
+    this.#go(s, 'open_security_center');
+    await this.#save(s);
+    return this.tick();
   }
 
   /** Looks at the page and takes the next step. Safe to call at any time. */
@@ -301,7 +333,15 @@ export class VerificationWorkflow {
       s.pending = null; s.stepAt = now(); s.rounds = 0;
       await this.#save(s);
     }
-    if (scan.portfolio?.name || scan.portfolio?.id) s.portfolio = { ...(s.portfolio || {}), ...Object.fromEntries(Object.entries(scan.portfolio).filter(([, v]) => v)) };
+    if (scan.portfolio?.name || scan.portfolio?.id) {
+      const prev = s.portfolio || {};
+      const clean = Object.fromEntries(Object.entries(scan.portfolio).filter(([, v]) => v));
+      const next = { ...prev, ...clean };
+      // If the open portfolio changed, forget the earlier confirmation and ask again.
+      const changed = (prev.id && clean.id && prev.id !== clean.id) || (prev.name && clean.name && norm(prev.name) !== norm(clean.name));
+      if (changed) next.confirmed = false;
+      s.portfolio = next;
+    }
     s.errors = 0;
     return this[`_${s.step}`](s, scan, now() - s.stepAt);
   }
@@ -313,8 +353,16 @@ export class VerificationWorkflow {
   }
 
   async _identify_portfolio(s, scan, age) {
-    const p = s.portfolio; const name = p?.name && !PLACEHOLDER.test(norm(p.name)) ? p.name : '';
-    if (!name && !p?.id && age < SETTLE) return this.#save(s);
+    const p = s.portfolio;
+    // A portfolio chosen by the user in the dashboard must be the one open on Meta.
+    const chosen = (await this.d.settings())?.selectedPortfolio;
+    if (s.mode === 'full' && chosen?.id && p?.id !== chosen.id) {
+      if (!p?.id && age < SETTLE) return this.#save(s);
+      return this.#wait(s, 'portfolio', 'Switch to the portfolio you chose', `You chose \"${chosen.name || `ID ${chosen.id}`}\" (ID ${chosen.id}). ${p?.id ? `Meta shows ID ${p.id}.` : 'Meta does not show a portfolio ID yet.'} Switch to it in the Meta tab, then continue here.`);
+    } const name = p?.name && !PLACEHOLDER.test(norm(p.name)) ? p.name : '';
+    // Wait for the name to appear even when the ID is already known: Meta loads the
+    // switcher label a few seconds after the page, and the ID alone is not enough.
+    if (!name && age < SETTLE) return this.#save(s);
     if (s.mode === 'full' && !p?.confirmed) {
       const profile = await this.d.profile(s.profileId);
       const id = p?.id ? ` (ID ${p.id})` : '';
@@ -322,8 +370,71 @@ export class VerificationWorkflow {
       if (!portfolioMatches(name, profile)) return this.#wait(s, 'portfolio', 'Is this the right business portfolio?', `Meta shows "${name}"${id}. Your profile is for ${profile.legalName}. If this is the right portfolio, confirm. If not, switch portfolio in the Meta tab first.`);
     }
     await this.#log('info', name || p?.id ? `Portfolio: ${name || 'name not shown'}${p?.id ? ` (ID ${p.id})` : ''}.` : 'The portfolio could not be identified.', s);
-    this.#go(s, 'open_security_center');
+    this.#go(s, 'fill_business_info');
     return this.#save(s);
+  }
+
+  /**
+   * Fills the "Business information" / "Business portfolio info" page from the profile
+   * (which was built from the MSME/Udyam certificate). It opens the page, clicks Edit if
+   * needed, fills every field it recognises, and asks you to approve before Saving.
+   * Editing business details does not submit verification, but the saved values must
+   * match your documents, so it is treated as a commit that needs your approval.
+   */
+  async _fill_business_info(s, scan, age) {
+    if (s.infoDone) { this.#go(s, 'open_security_center'); return this.#save(s); }
+    const u = await this.d.urls();
+    const target = new URL(u.businessInfo || DEFAULT_URLS.businessInfo);
+    if (s.portfolio?.id) target.searchParams.set('business_id', s.portfolio.id);
+    if (!scan.path.endsWith(target.pathname)) {
+      if (!s.triedInfo) { s.triedInfo = true; s.stepAt = this.d.now(); await this.d.page.navigate(s.tabId, target.href); return this.#save(s); }
+      if (age < SETTLE) return this.#save(s);
+      return this.#wait(s, 'button', 'Open Business portfolio info yourself', 'Settings → Business portfolio info was not found automatically. Open it in the Meta tab, fill the business details, then continue here.');
+    }
+    // On the page: reveal the fields with Edit if Meta shows them read-only.
+    const edit = (scan.buttons || []).find((b) => /^(edit|change|update)$/i.test(norm(b.text)) && !b.disabled);
+    if (edit && !s.infoEditing) {
+      s.infoEditing = true; s.stepAt = this.d.now();
+      await this.#log('info', 'Opening the Business information editor.', s);
+      await this.#save(s);
+      await this.d.page.click(s.tabId, edit.ref, edit.text);
+      return s;
+    }
+    const profile = await this.d.profile(s.profileId);
+    if (!profile) return this.#finish(s, 'error', 'The business profile was deleted, so automation stopped.', 'error');
+    const blocking = (await this.d.preflight(profile)).filter((i) => i.level === 'error');
+    if (blocking.length) return this.#wait(s, 'profile', 'The business profile has errors', 'Fix these in Business Profiles, then continue here.', { issues: blocking });
+
+    const results = await this.#match(s, scan, profile);
+    s.fields = results;
+    const todo = results.filter((r) => r.status === 'fill' && (s.attempts[r.id] || 0) < 2);
+    if (todo.length && s.rounds < MAX_ROUNDS) {
+      todo.sort((a, b) => (a.key === 'country' ? -1 : 0) - (b.key === 'country' ? -1 : 0));
+      const batch = todo[0].key === 'country' && todo.length > 1 ? todo.slice(0, 1) : todo;
+      const done = await this.d.page.fill(s.tabId, batch.map((r) => ({ ref: r.ref, ...r.op })));
+      for (const r of batch) { s.attempts[r.id] = (s.attempts[r.id] || 0) + 1; const res = done.find((x) => x.ref === r.ref); await this.#log(res?.ok ? 'info' : 'warning', res?.ok ? `Filled "${r.label}" with ${r.keyLabel}.` : `Could not fill "${r.label}": ${res?.error || 'no response from the page'}.`, s); }
+      s.rounds += 1;
+      return this.#save(s);
+    }
+    this.#remember(s, scan, results);
+    await this.d.page.mark(s.tabId, results.filter((r) => r.status !== 'optional').map((r) => ({ ref: r.ref, status: r.status === 'fill' ? 'manual' : r.status, note: r.reason })));
+
+    const issues = results.filter((r) => NEEDS_YOU.has(r.status)).concat(results.filter((r) => r.status === 'fill').map((r) => ({ ...r, status: 'manual', reason: `Could not be filled automatically. Enter "${r.value}" yourself.` })));
+    if (issues.length) return this.#wait(s, 'fields', `${issues.length} field${issues.length === 1 ? '' : 's'} in Business information need your attention`, 'They are highlighted in the Meta tab. Complete them, or choose what to do below, then continue.', { items: issues });
+
+    const save = (scan.buttons || []).find((b) => { const t = norm(b.text); return !b.disabled && (classifyAction(t) === 'commit' || /^save|update$/i.test(t)); });
+    if (save) {
+      const hash = await reviewHash(scan, save);
+      s.businessReview = { hash, button: save.text, items: results.map(reviewItem), url: scan.url, dialogTitle: scan.dialogTitle || '', portfolio: s.portfolio, business: profile.legalName, at: this.d.now() };
+      return this.#wait(s, 'review', 'Review the business details before saving', 'These are about to be saved on the Business portfolio info page. They are not sent for verification yet, but they must match your documents. Nothing is saved until you approve.');
+    }
+    if (age < SETTLE) return this.#save(s);
+    if (!scan.fields?.length) {
+      // Nothing editable here, so there is nothing to save. Carry on to Security Center.
+      await this.#log('info', 'The Business portfolio info page has no editable fields, so nothing needed saving.', s);
+      s.infoDone = true; this.#go(s, 'open_security_center'); return this.#save(s);
+    }
+    return this.#wait(s, 'button', 'Save the business details', 'Press Save on the Business portfolio info page, then continue here.');
   }
 
   async _open_security_center(s, scan, age) {
@@ -384,9 +495,9 @@ export class VerificationWorkflow {
   /** Keeps what each page held, so the final review covers every page and not only the last one. */
   #remember(s, scan, results) {
     if (!results.length) return;
-    const items = results.map(reviewItem); const ids = new Set(items.map((i) => i.id));
-    const entry = { title: scan.dialogTitle || scan.headings?.[0] || '', items };
-    const at = s.entered.findIndex((e) => e.items.some((i) => ids.has(i.id)));
+    const items = results.map(reviewItem); const key = pageKey(scan);
+    const entry = { key, title: scan.dialogTitle || scan.headings?.[0] || '', items };
+    const at = s.entered.findIndex((e) => e.key === key);
     if (at >= 0) s.entered[at] = entry; else s.entered.push(entry);
   }
   async #match(s, scan, profile) {
@@ -480,8 +591,9 @@ export class VerificationWorkflow {
     if (!button || button.ambiguous || button.disabled) { this.#go(s, 'fill_details'); return this.#save(s); }
     const items = (await this.#match(s, scan, profile)).map(reviewItem);
     if (items.some((i) => NEEDS_YOU.has(i.status) || i.status === 'fill')) { this.#go(s, 'fill_details'); return this.#save(s); }
-    const final = button.action === 'commit'; const here = new Set(items.map((i) => i.id));
-    const earlier = s.entered.filter((e) => !e.items.some((i) => here.has(i.id)));
+    const final = button.action === 'commit';
+    const key = pageKey(scan);
+    const earlier = s.entered.filter((e) => e.key !== key);
     s.review = { hash: await reviewHash(scan, button, s.attachments), button: button.text, final, items, earlier, attachments: s.attachments, url: scan.url, dialogTitle: scan.dialogTitle || '', portfolio: s.portfolio, business: profile.legalName, notes: (await this.d.compare(profile)).map((i) => i.message), at: this.d.now() };
     s.done.push('review'); s.step = 'approval'; s.stepAt = this.d.now();
     return this.#wait(s, 'review', final ? 'Review and approve before submitting' : `Review before pressing "${button.text}"`, `Nothing is sent until you approve. Approving presses "${button.text}" on this page once.`);

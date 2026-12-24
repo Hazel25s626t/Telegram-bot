@@ -3,7 +3,7 @@ import { getProfile, listProfiles, syntheticRegistry, validateProfile } from '..
 import { loadAddressBook } from '../address-generator.js';
 import { DOC_TYPES } from '../lib/field-extractor.js';
 import { listDocuments } from '../document-manager.js';
-import { getLog, getWorkflow } from '../lib/state.js';
+import { getLog, getPortfolios, getSettings, getWorkflow } from '../lib/state.js';
 import { STEP_LABEL, STEPS } from '../verification-workflow.js';
 
 const CONTINUE = { portfolio: 'This is the right portfolio', captcha: 'I have completed it', otp: 'I have completed it', login: 'I have completed it', documents: 'Documents are attached', consistency: 'Continue anyway', 'use-case': 'I have chosen' };
@@ -46,6 +46,19 @@ export async function dashboard(ctx) {
     put(picker, sel);
   }
 
+  /** Portfolios on the open Meta page. The user picks one; the workflow then only works on that one. */
+  async function portfolioSection() {
+    const { list, readAt } = await getPortfolios(); const { selectedPortfolio: sel } = await getSettings();
+    const rows = list.map((p) => h('li', {}, h('div', { class: 'row between' }, h('span', {}, `${p.name} (ID ${p.id})`),
+      sel?.id === p.id ? h('span', { class: 'tag good' }, 'Selected') : busy('Use this portfolio', async () => { await command('portfolio:select', p); await drawNow(); }, 'small'))));
+    return h('div', { class: 'section' }, h('h2', {}, 'Business portfolio'),
+      h('p', { class: 'hint' }, 'Reads the portfolios named on the Meta tab you have open. Only the page is read: no cookies, tokens or network calls.'),
+      h('div', { class: 'row' }, busy('Read portfolios from the Meta tab', async () => { await command('portfolios:refresh'); await drawNow(); }, 'primary'),
+        sel ? busy('Clear selection', async () => { await command('portfolio:clear'); await drawNow(); }, 'small') : null),
+      sel ? h('p', { class: 'hint' }, `Working on: ${sel.name || 'unnamed'} (ID ${sel.id}).`) : h('p', { class: 'hint' }, 'No portfolio chosen. The workflow uses whichever portfolio is open.'),
+      list.length ? h('ul', { class: 'items' }, rows) : h('p', { class: 'hint' }, readAt ? 'No portfolio links were found on the Meta page. Open Business settings and read again.' : 'No list yet. Open Business settings in a Meta tab, then read the list.'));
+  }
+
   async function idle() {
     const p = profiles.find((x) => x.id === ctx.profileId);
     if (!p) return h('div', { class: 'empty' }, h('h2', {}, 'Add your business to begin'), h('p', {}, 'Import a Udyam, GST or incorporation certificate and the details are read for you, or type them in.'),
@@ -56,7 +69,7 @@ export async function dashboard(ctx) {
     return h('div', { class: 'section' }, h('h2', {}, 'Before you start'), h('ul', { class: 'items' },
       line(!errors, 'Business profile', errors ? `${errors} ${errors === 1 ? 'problem' : 'problems'} to fix` : 'All required details are filled in', button(errors ? 'Fix' : 'View', () => ctx.go('profiles', { edit: p.id }), 'small')),
       line(docs.length > 0, 'Supporting documents', docs.length ? `${docs.length} imported` : 'None imported yet', button('Documents', () => ctx.go('documents'), 'small'))),
-    h('p', { class: 'hint' }, 'You also need full control of the portfolio, and to be logged in to Meta in this browser.'));
+    h('p', { class: 'hint' }, 'You also need full control of the portfolio, and to be logged in to Meta in this browser.'), await portfolioSection());
   }
 
   function fieldItems(s) {
@@ -82,18 +95,18 @@ export async function dashboard(ctx) {
     }));
   }
 
-  async function review(s) {
-    const r = s.review;
+  async function review(s, r = s.review) {
+    const earlier = r.earlier || []; const attachments = r.attachments || []; const notes = r.notes || [];
     let open; const gate = (set) => { open = set; };
     const box = h('input', { type: 'checkbox', onchange: () => open(box.checked) });
     const pending = r.final ? 'I have checked these details. They are true and belong to my business.' : 'I have checked this page.';
     const ok = await dialog({ wide: true, title: r.final ? 'Final review' : 'Review this page', actions: [{ label: 'Go back', value: null }, { label: `Approve and press "${r.button}"`, value: true, kind: 'primary', gate }], body: [
       h('p', {}, `Portfolio: ${r.portfolio?.name || 'name not shown'}${r.portfolio?.id ? ` (ID ${r.portfolio.id})` : ''}. Business: ${r.business}.${r.dialogTitle ? ` Meta page: ${r.dialogTitle}.` : ''}`),
-      r.items.length + r.earlier.length ? h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, 'Field on Meta'), h('th', {}, 'Value to be sent'), h('th', {}, 'Compared with profile'))),
-        [...r.earlier, { title: r.dialogTitle || 'This page', items: r.items }].filter((e) => e.items.length).map((e) => h('tbody', {}, h('tr', { class: 'group' }, h('th', { colspan: 3, scope: 'rowgroup' }, e.title || 'Earlier page')), e.items.map((i) => h('tr', {}, h('td', {}, i.label), h('td', {}, i.value || h('span', { class: 'muted' }, 'Empty')), h('td', {}, i.status === 'ok' ? h('span', { class: 'tag good' }, 'Same') : i.status === 'kept' ? h('span', { class: 'tag warn' }, i.profileValue ? `Different: ${i.profileValue}` : 'Yours, not compared') : h('span', { class: 'tag' }, i.status === 'forbidden' ? 'Not read' : 'Optional'))))))) : h('p', {}, 'This page has no fields.'),
-      r.earlier.length ? h('p', { class: 'hint' }, 'Earlier pages show the values last read there. If you changed something and pressed Next yourself, check it on the Meta page too.') : null,
-      r.attachments.length ? h('p', {}, `Documents attached from here: ${r.attachments.map((a) => a.name).join(', ')}.`) : null,
-      r.notes.length ? h('div', { class: 'section' }, h('h3', {}, 'Open notes'), issueList(r.notes.map((m) => ({ level: 'warning', message: m })))) : null,
+      r.items.length + earlier.length ? h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, 'Field on Meta'), h('th', {}, 'Value to be sent'), h('th', {}, 'Compared with profile'))),
+        [...earlier, { title: r.dialogTitle || 'This page', items: r.items }].filter((e) => e.items.length).map((e) => h('tbody', {}, h('tr', { class: 'group' }, h('th', { colspan: 3, scope: 'rowgroup' }, e.title || 'Earlier page')), e.items.map((i) => h('tr', {}, h('td', {}, i.label), h('td', {}, i.value || h('span', { class: 'muted' }, 'Empty')), h('td', {}, i.status === 'ok' ? h('span', { class: 'tag good' }, 'Same') : i.status === 'kept' ? h('span', { class: 'tag warn' }, i.profileValue ? `Different: ${i.profileValue}` : 'Yours, not compared') : h('span', { class: 'tag' }, i.status === 'forbidden' ? 'Not read' : 'Optional'))))))) : h('p', {}, 'This page has no fields.'),
+      earlier.length ? h('p', { class: 'hint' }, 'Earlier pages show the values last read there. If you changed something and pressed Next yourself, check it on the Meta page too.') : null,
+      attachments.length ? h('p', {}, `Documents attached from here: ${attachments.map((a) => a.name).join(', ')}.`) : null,
+      notes.length ? h('div', { class: 'section' }, h('h3', {}, 'Open notes'), issueList(notes.map((m) => ({ level: 'warning', message: m })))) : null,
       h('p', { class: 'hint' }, 'If anything on the page changes before you approve, nothing is pressed and you get a new review.'),
       h('label', { class: 'check' }, box, h('span', {}, pending))] });
     if (ok) await command('wf:approve', { hash: r.hash });
@@ -104,13 +117,14 @@ export async function dashboard(ctx) {
     if (!s) return put(now, await idle());
     const at = STEPS.findIndex((x) => x.id === s.step) + 1; const where = h('p', { class: 'hint' }, `Step ${at} of ${STEPS.length}: ${STEP_LABEL[s.step]}`);
     const meta = busy('Show Meta tab', () => command('wf:focus'));
-    if (s.status === 'running') return put(now, h('div', { class: 'panel' }, h('h2', {}, `${STEP_LABEL[s.step]}...`), where, h('div', { class: 'row' }, meta)));
-    if (s.status === 'paused') return put(now, h('div', { class: 'panel' }, h('h2', {}, 'Paused'), where, h('p', {}, 'Nothing happens on the Meta page until you resume.'), h('div', { class: 'row' }, meta)));
+    const pf = (s) => s.portfolio ? h('p', { class: 'hint' }, `Portfolio: ${s.portfolio.name || 'name not shown'}${s.portfolio.id ? ` (ID ${s.portfolio.id})` : ''}`) : null;
+    if (s.status === 'running') return put(now, h('div', { class: 'panel' }, h('h2', {}, `${STEP_LABEL[s.step]}...`), where, pf(s), h('div', { class: 'row' }, meta)));
+    if (s.status === 'paused') return put(now, h('div', { class: 'panel' }, h('h2', {}, 'Paused'), where, pf(s), h('p', {}, 'Nothing happens on the Meta page until you resume.'), h('div', { class: 'row' }, meta)));
     if (s.status === 'waiting') {
       const w = s.wait;
       const extra = w.kind === 'fields' ? fieldItems(s) : w.kind === 'documents' ? await attachList(s) : w.issues ? issueList(w.issues) : null;
-      const next = w.kind === 'review' ? busy(s.review.final ? 'Review and approve' : 'Review this page', () => review(s), 'primary') : busy(CONTINUE[w.kind] || 'Continue', () => command('wf:continue'), 'primary');
-      return put(now, h('div', { class: 'panel wait' }, h('h2', {}, w.title), where, h('p', {}, w.detail), w.errors?.length ? h('div', {}, h('h3', {}, 'Meta says'), h('ul', {}, w.errors.map((e) => h('li', {}, e)))) : null, extra,
+      const next = w.kind === 'review' ? (s.businessReview ? busy('Review and approve', () => review(s, s.businessReview), 'primary') : busy(s.review.final ? 'Review and approve' : 'Review this page', () => review(s), 'primary')) : busy(CONTINUE[w.kind] || 'Continue', () => command('wf:continue'), 'primary');
+      return put(now, h('div', { class: 'panel wait' }, h('h2', {}, w.title), where, pf(s), h('p', {}, w.detail), w.errors?.length ? h('div', {}, h('h3', {}, 'Meta says'), h('ul', {}, w.errors.map((e) => h('li', {}, e)))) : null, extra,
         h('div', { class: 'row' }, next, meta, w.kind === 'profile' ? button('Edit profile', () => ctx.go('profiles', { edit: s.profileId })) : null)));
     }
     const kind = s.status === 'error' ? 'bad' : '';

@@ -34,7 +34,8 @@ test('dropdowns and radios pick an exact option, never a near one', () => {
   assert.equal(one(field('State', { kind: 'select', options: opts('Assam', 'Goa') })).status, 'manual');
   const types = opts('Corporation', 'Sole proprietorship', 'Partnership', 'Private company', 'Institution');
   assert.equal(one(field('Select your business type', { kind: 'radio', options: types })).op.text, 'Sole proprietorship');
-  assert.equal(one(field('Business type', { kind: 'radio', options: types }), { ...PROFILE, entityType: 'llp' }).status, 'manual');
+  // Business type is always Sole proprietorship, whatever the profile says (user's instruction).
+  assert.equal(one(field('Business type', { kind: 'radio', options: types }), { ...PROFILE, entityType: 'llp' }).op.text, 'Sole proprietorship');
 });
 test('never fills secrets, payment or personal details', () => {
   for (const l of ['Password', 'Enter the 6-digit code', 'Verification code', 'One-time password', 'Bank account number', 'CVV', 'Aadhaar number', 'Date of birth']) assert.equal(one(field(l)).status, 'forbidden', l);

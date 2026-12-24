@@ -1,6 +1,6 @@
 // Shared settings, activity log and status history. The log may name the business, the portfolio and attached files, never ID numbers or document text.
 export const DEFAULT_SETTINGS = {
-  theme: 'system', confirmEachPage: false, ocrMode: 'auto', ocrLangs: ['eng'], activeProfile: '', customMatches: {}, settingsUrl: '', securityUrl: '',
+  theme: 'system', confirmEachPage: false, ocrMode: 'auto', ocrLangs: ['eng'], activeProfile: '', customMatches: {}, settingsUrl: '', securityUrl: '', selectedPortfolio: null,
 };
 const LOG_LIMIT = 400; const HISTORY_LIMIT = 200;
 const local = (k, d) => chrome.storage.local.get(k).then((r) => r[k] ?? d);
@@ -16,6 +16,9 @@ export function metaUrl(value) {
   try { const u = new URL(value); return u.protocol === 'https:' && u.hostname === 'business.facebook.com' && !u.port && !u.username ? u.href : null; } catch { return null; }
 }
 
+/** Portfolios listed on the open Meta page, as last read: { list: [{id, name}], readAt }. */
+export const getPortfolios = () => local('portfolios', { list: [], readAt: 0 });
+export const savePortfolios = (value) => chrome.storage.local.set({ portfolios: value });
 export const getLog = () => local('log', []);
 export async function appendLog(level, message, step = '') {
   const log = await getLog();
