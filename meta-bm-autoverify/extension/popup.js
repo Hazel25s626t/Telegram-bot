@@ -8,9 +8,10 @@ import { documents } from './ui/documents.js';
 import { addresses } from './ui/addresses.js';
 import { autofill } from './ui/autofill.js';
 import { status } from './ui/status.js';
+import { businesses } from './ui/businesses.js';
 import { settings } from './ui/settings.js';
 
-const VIEWS = [['dashboard', 'Dashboard', dashboard], ['profiles', 'Business Profiles', profiles], ['documents', 'Document Manager', documents], ['addresses', 'Address Generator', addresses],
+const VIEWS = [['dashboard', 'Dashboard', dashboard], ['businesses', 'Business Managers', businesses], ['profiles', 'Business Profiles', profiles], ['documents', 'Document Manager', documents], ['addresses', 'Address Generator', addresses],
   ['autofill', 'BM Autofill', autofill], ['status', 'Verification Status', status], ['settings', 'Settings', settings]];
 const NEEDS_VAULT = new Set(['dashboard', 'profiles', 'documents', 'autofill']);
 const inTab = document.documentElement.classList.contains('in-tab');

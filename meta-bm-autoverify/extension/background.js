@@ -4,7 +4,8 @@ import { loadAddressBook } from './address-generator.js';
 import { listDocuments, originalBytes, uploadBlock } from './document-manager.js';
 import { matchFields } from './lib/field-matcher.js';
 import { bytesToBase64 } from './lib/secure-store.js';
-import { appendLog, appendStatus, clearLog, getPortfolios, getSettings, getWorkflow, metaUrl, savePortfolios, saveSettings, setWorkflow } from './lib/state.js';
+import { appendLog, appendStatus, clearLog, getPortfolios, getSettings, getWorkflow, metaUrl, saveBms, savePortfolios, saveSettings, setWorkflow } from './lib/state.js';
+import { classifyBm } from './lib/bm-status.js';
 import { DEFAULT_URLS, VerificationWorkflow } from './verification-workflow.js';
 
 const META = 'https://business.facebook.com/';
@@ -190,6 +191,36 @@ const COMMANDS = {
     await savePortfolios({ list, readAt: Date.now() });
     await appendLog('info', list.length ? `Read ${list.length} portfolio${list.length === 1 ? '' : 's'} from the Meta page.` : 'No portfolio links were found on the Meta page.');
     return { list };
+  }),
+  // Scans the business cards on the Meta tab the user has open. Read only: no cookies, tokens or network calls.
+  'bms:scan': () => act(async () => {
+    const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+    if (!onMeta(tab)) throw new Error('Open Business settings in a Meta tab first, then scan.');
+    const scan = await scanTab(tab.id);
+    if (scan.loading) throw new Error('The Meta page is still loading. Try again in a moment.');
+    if (scan.unavailable || scan.closed) throw new Error('Open Business settings in a Meta tab first, then scan.');
+    const byId = new Map();
+    for (const c of scan.bmCards || []) if (c.id && !byId.has(c.id)) byId.set(c.id, { id: c.id, name: c.name || `Business ${c.id}`, ...classifyBm(c.text) });
+    if (scan.portfolio?.id && !byId.has(scan.portfolio.id)) byId.set(scan.portfolio.id, { id: scan.portfolio.id, name: scan.portfolio.name || `Business ${scan.portfolio.id}`, statuses: [] });
+    const list = [...byId.values()];
+    const readAt = Date.now();
+    await saveBms({ list, readAt });
+    await savePortfolios({ list: list.map(({ id, name }) => ({ id, name })), readAt });
+    await appendLog('info', list.length ? `Scanned ${list.length} business${list.length === 1 ? '' : 'es'} on the Meta page.` : 'No business links were found on the Meta page.');
+    return { list };
+  }),
+  // Opens one of a business's own pages in a new tab. Only fixed Meta pages with the business ID are used.
+  'bms:open': (a) => act(async () => {
+    if (!/^\d{5,}$/.test(String(a.id || ''))) throw new Error('That business has no valid ID.');
+    const pages = {
+      settings: 'https://business.facebook.com/latest/settings/',
+      info: 'https://business.facebook.com/latest/settings/business_info',
+      quality: 'https://business.facebook.com/accountquality/',
+    };
+    const base = pages[a.page];
+    if (!base) throw new Error('Unknown page.');
+    await chrome.tabs.create({ url: `${base}?business_id=${a.id}` });
+    return { ok: true };
   }),
   'portfolio:select': (a) => act(async () => {
     if (!/^\d{5,}$/.test(String(a.id || ''))) throw new Error('That portfolio has no valid ID.');

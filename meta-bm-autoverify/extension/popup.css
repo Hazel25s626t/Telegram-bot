@@ -161,3 +161,11 @@ fieldset.bare legend { font-weight: 600; padding: 0; margin-bottom: 2px; }
 ul.hint { margin: 0; padding-left: 18px; }
 summary { cursor: pointer; font-weight: 600; }
 .plain { overflow: auto !important; background: var(--surface) !important; height: auto !important; }
+
+/* Business Managers */
+.grid4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 12px 0; }
+.stat { border: 1px solid var(--line, #d0d7de); border-radius: 8px; padding: 10px; text-align: center; }
+.stat .num { font-size: 22px; font-weight: 600; }
+.bm-list { display: grid; gap: 10px; margin-top: 10px; }
+.bm .mono { font-family: ui-monospace, Menlo, Consolas, monospace; }
+@media (max-width: 600px) { .grid4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

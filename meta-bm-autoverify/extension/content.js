@@ -229,6 +229,23 @@
     return [...out].slice(0, 30).map(([id, name]) => ({ id, name }));
   }
 
+  /** Business cards on the page: each business link with the text of the row or card around it. Read only. */
+  function bmCards() {
+    const idOf = (a) => (a.href.match(/business_id=(\d{5,})/) || [])[1] || '';
+    const distinct = (el) => new Set([...el.querySelectorAll('a[href*="business_id="]')].map(idOf).filter(Boolean)).size;
+    const out = new Map();
+    for (const a of document.querySelectorAll('a[href*="business_id="]')) {
+      if (!visible(a)) continue;
+      const id = idOf(a);
+      if (!id || out.has(id)) continue;
+      const name = norm(String(a.innerText || a.getAttribute('aria-label') || '').split('\n')[0]).slice(0, 100);
+      let box = a;
+      for (let up = a.parentElement, n = 0; up && up !== document.body && n < 8 && distinct(up) <= 1; up = up.parentElement, n++) box = up;
+      out.set(id, { id, name, text: norm(box.innerText || '').slice(0, 400) });
+    }
+    return [...out.values()].slice(0, 40);
+  }
+
   function errorsIn(root) {
     const out = [...root.querySelectorAll('[role=alert],[aria-live=assertive]')].filter(visible).map(textOf);
     for (const el of root.querySelectorAll('[aria-invalid=true]')) { const t = byIds(el, 'aria-errormessage') || byIds(el, 'aria-describedby'); if (t) out.push(`${names(el)[0]?.text || 'Field'}: ${t}`); }
@@ -245,7 +262,7 @@
     return {
       url: location.origin + location.pathname, path: location.pathname, top: window === window.top, lang: document.documentElement.lang || '',
       ready: document.readyState === 'complete' && (document.body?.innerText || '').trim().length > 40,
-      portfolio: portfolio(), portfolioOptions: portfolioOptions(), dialogTitle: title, headings: heads,
+      portfolio: portfolio(), portfolioOptions: portfolioOptions(), bmCards: bmCards(), dialogTitle: title, headings: heads,
       onSecurityCenter: /\/security(_center)?\b/.test(location.pathname) || [...document.querySelectorAll('h1,h2,[role=heading]')].some((h) => visible(h) && /^security cent(er|re)$/i.test(textOf(h))),
       securityLink: link ? { ref: refFor(link, 'link', textOf(link)), text: textOf(link) || norm(link.getAttribute('aria-label')) } : null,
       verification: verificationLines(), dialogLines: dialog ? lines(dialog) : [],

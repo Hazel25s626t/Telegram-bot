@@ -8,7 +8,7 @@ It is not made by, connected to or approved by Meta. It cannot get a business ve
 
 ## Install
 
-1. Download [`meta-bm-autoverify-1.2.0.zip`](meta-bm-autoverify-1.2.0.zip) and unzip it, or use the `extension` folder from this repository. Keep the folder somewhere permanent.
+1. Download [`meta-bm-autoverify-1.3.0.zip`](meta-bm-autoverify-1.3.0.zip) and unzip it, or use the `extension` folder from this repository. Keep the folder somewhere permanent.
 2. Open `chrome://extensions` and turn on **Developer mode**.
 3. Choose **Load unpacked** and select the folder that contains `manifest.json`.
 4. Pin **Meta BM AutoVerify** to the toolbar and open it.
@@ -27,6 +27,8 @@ Needs Chrome 120 or later. There is nothing to build. After changing any file, p
 8. **OTP and CAPTCHA:** when Meta shows a code or a CAPTCHA, the workflow pauses. You type them into Meta yourself and then press **I have completed it** on the Dashboard. The extension never reads or types them.
 9. Read the final review, tick the confirmation and approve. Only then is the submit button pressed, once.
 10. **Verification Status** shows what Meta displays, in Meta's words.
+
+**Business Managers** lists the businesses on the Meta page you have open. Press **Scan BMs** while Business settings is open. Each card shows the status words Meta displays (Active, Restricted, Verified, Unverified, Disabled). You can search, filter, copy the IDs, export a CSV, pick one to work on, or open its Settings, Business info or Account Quality page in a new tab. The scan reads the page only: no cookies, tokens or network calls. It can't change anything in Meta.
 
 **BM Autofill** fills only the form that is open, without the workflow. It shows a preview first and never submits.
 

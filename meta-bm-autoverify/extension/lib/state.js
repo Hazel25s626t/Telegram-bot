@@ -19,6 +19,9 @@ export function metaUrl(value) {
 /** Portfolios listed on the open Meta page, as last read: { list: [{id, name}], readAt }. */
 export const getPortfolios = () => local('portfolios', { list: [], readAt: 0 });
 export const savePortfolios = (value) => chrome.storage.local.set({ portfolios: value });
+/** Business managers read from the open Meta page: { list: [{id, name, statuses}], readAt }. */
+export const getBms = () => local('bms', { list: [], readAt: 0 });
+export const saveBms = (value) => chrome.storage.local.set({ bms: value });
 export const getLog = () => local('log', []);
 export async function appendLog(level, message, step = '') {
   const log = await getLog();
