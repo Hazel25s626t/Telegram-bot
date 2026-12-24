@@ -122,9 +122,16 @@ await step('autofill previews first, then fills a React form', async () => {
 
 let meta;
 const asUser = async (fn) => { await meta.bringToFront(); await fn(); await ui.bringToFront(); };   // a person works in the visible tab
-await step('workflow: start, fill three pages, pause for documents', async () => {
+await step('workflow: business information, verification start, pause for documents', async () => {
   await tab('Dashboard'); await sleep(200); await shot('dashboard-ready'); await press('Start Automation'); await until(() => ui.$('dialog'), 'start dialog'); await shot('start-dialog'); await press('Start Automation', 'dialog');
-  await waitFor('running'); meta = await metaPage(); watch(meta, 'meta'); const s = await waitFor('documents');
+  await waitFor('running'); meta = await metaPage(); watch(meta, 'meta');
+  // Business information comes first: it is reviewed, and saved only after approval.
+  const bi = await waitFor('review'); assert.match(bi.wait.title, /Review the business details before saving/); assert.equal(bi.step, 'fill_business_info');
+  await sleep(300); await shot('dashboard-business-review');
+  await press('Review and approve'); await until(() => ui.$('dialog'), 'business review dialog'); const biShown = await ui.$eval('dialog', (d) => d.innerText);
+  for (const v of ['MEERA HANDLOOM TEXTILES', 'UDYAM-BR-26-0012345']) assert.ok(biShown.includes(v), `business review lacks ${v}`);
+  await ui.click('dialog input[type=checkbox]'); await press('Approve and press "Save"', 'dialog');
+  const s = await waitFor('documents');
   assert.match(s.wait.title, /documents/); assert.equal(s.portfolio.id, '102938475610'); assert.equal(s.portfolio.name, 'Meera Looms'); assert.equal((await meta.evaluate(() => __server.submits)), 0);
   console.log(await ui.evaluate(async () => { const { log } = await chrome.storage.local.get('log'); const i = log.findLastIndex((e) => /^Started/.test(e.message)); return log.slice(i).map((e) => `     ${((e.at - log[i].at) / 1000).toFixed(1)}s ${e.message}`).join('\n'); })); await sleep(300); await shot('dashboard-documents'); await meta.bringToFront(); await meta.screenshot({ path: join(shots, 'meta-documents.png') }); await ui.bringToFront();
 });

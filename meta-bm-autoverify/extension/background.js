@@ -113,7 +113,7 @@ const compare = async (profile) => {
 const workflow = new VerificationWorkflow({
   load: getWorkflow, save: setWorkflow, log: appendLog, now: () => Date.now(), settings: getSettings, page, preflight, compare,
   profile: getProfile, recordStatus: appendStatus,
-  urls: async () => { const s = await getSettings(); return { settings: metaUrl(s.settingsUrl) || DEFAULT_URLS.settings, security: metaUrl(s.securityUrl) || DEFAULT_URLS.security }; },
+  urls: async () => { const s = await getSettings(); return { settings: metaUrl(s.settingsUrl) || DEFAULT_URLS.settings, businessInfo: DEFAULT_URLS.businessInfo, security: metaUrl(s.securityUrl) || DEFAULT_URLS.security }; },
 });
 
 /** After every change: keep page watching, the page banner and the toolbar badge in step with the state. */

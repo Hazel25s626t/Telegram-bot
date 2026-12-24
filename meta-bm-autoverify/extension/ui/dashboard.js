@@ -82,18 +82,18 @@ export async function dashboard(ctx) {
     }));
   }
 
-  async function review(s) {
-    const r = s.review;
+  async function review(s, r = s.review) {
+    const earlier = r.earlier || []; const attachments = r.attachments || []; const notes = r.notes || [];
     let open; const gate = (set) => { open = set; };
     const box = h('input', { type: 'checkbox', onchange: () => open(box.checked) });
     const pending = r.final ? 'I have checked these details. They are true and belong to my business.' : 'I have checked this page.';
     const ok = await dialog({ wide: true, title: r.final ? 'Final review' : 'Review this page', actions: [{ label: 'Go back', value: null }, { label: `Approve and press "${r.button}"`, value: true, kind: 'primary', gate }], body: [
       h('p', {}, `Portfolio: ${r.portfolio?.name || 'name not shown'}${r.portfolio?.id ? ` (ID ${r.portfolio.id})` : ''}. Business: ${r.business}.${r.dialogTitle ? ` Meta page: ${r.dialogTitle}.` : ''}`),
-      r.items.length + r.earlier.length ? h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, 'Field on Meta'), h('th', {}, 'Value to be sent'), h('th', {}, 'Compared with profile'))),
-        [...r.earlier, { title: r.dialogTitle || 'This page', items: r.items }].filter((e) => e.items.length).map((e) => h('tbody', {}, h('tr', { class: 'group' }, h('th', { colspan: 3, scope: 'rowgroup' }, e.title || 'Earlier page')), e.items.map((i) => h('tr', {}, h('td', {}, i.label), h('td', {}, i.value || h('span', { class: 'muted' }, 'Empty')), h('td', {}, i.status === 'ok' ? h('span', { class: 'tag good' }, 'Same') : i.status === 'kept' ? h('span', { class: 'tag warn' }, i.profileValue ? `Different: ${i.profileValue}` : 'Yours, not compared') : h('span', { class: 'tag' }, i.status === 'forbidden' ? 'Not read' : 'Optional'))))))) : h('p', {}, 'This page has no fields.'),
-      r.earlier.length ? h('p', { class: 'hint' }, 'Earlier pages show the values last read there. If you changed something and pressed Next yourself, check it on the Meta page too.') : null,
-      r.attachments.length ? h('p', {}, `Documents attached from here: ${r.attachments.map((a) => a.name).join(', ')}.`) : null,
-      r.notes.length ? h('div', { class: 'section' }, h('h3', {}, 'Open notes'), issueList(r.notes.map((m) => ({ level: 'warning', message: m })))) : null,
+      r.items.length + earlier.length ? h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, 'Field on Meta'), h('th', {}, 'Value to be sent'), h('th', {}, 'Compared with profile'))),
+        [...earlier, { title: r.dialogTitle || 'This page', items: r.items }].filter((e) => e.items.length).map((e) => h('tbody', {}, h('tr', { class: 'group' }, h('th', { colspan: 3, scope: 'rowgroup' }, e.title || 'Earlier page')), e.items.map((i) => h('tr', {}, h('td', {}, i.label), h('td', {}, i.value || h('span', { class: 'muted' }, 'Empty')), h('td', {}, i.status === 'ok' ? h('span', { class: 'tag good' }, 'Same') : i.status === 'kept' ? h('span', { class: 'tag warn' }, i.profileValue ? `Different: ${i.profileValue}` : 'Yours, not compared') : h('span', { class: 'tag' }, i.status === 'forbidden' ? 'Not read' : 'Optional'))))))) : h('p', {}, 'This page has no fields.'),
+      earlier.length ? h('p', { class: 'hint' }, 'Earlier pages show the values last read there. If you changed something and pressed Next yourself, check it on the Meta page too.') : null,
+      attachments.length ? h('p', {}, `Documents attached from here: ${attachments.map((a) => a.name).join(', ')}.`) : null,
+      notes.length ? h('div', { class: 'section' }, h('h3', {}, 'Open notes'), issueList(notes.map((m) => ({ level: 'warning', message: m })))) : null,
       h('p', { class: 'hint' }, 'If anything on the page changes before you approve, nothing is pressed and you get a new review.'),
       h('label', { class: 'check' }, box, h('span', {}, pending))] });
     if (ok) await command('wf:approve', { hash: r.hash });
@@ -104,13 +104,14 @@ export async function dashboard(ctx) {
     if (!s) return put(now, await idle());
     const at = STEPS.findIndex((x) => x.id === s.step) + 1; const where = h('p', { class: 'hint' }, `Step ${at} of ${STEPS.length}: ${STEP_LABEL[s.step]}`);
     const meta = busy('Show Meta tab', () => command('wf:focus'));
-    if (s.status === 'running') return put(now, h('div', { class: 'panel' }, h('h2', {}, `${STEP_LABEL[s.step]}...`), where, h('div', { class: 'row' }, meta)));
-    if (s.status === 'paused') return put(now, h('div', { class: 'panel' }, h('h2', {}, 'Paused'), where, h('p', {}, 'Nothing happens on the Meta page until you resume.'), h('div', { class: 'row' }, meta)));
+    const pf = (s) => s.portfolio ? h('p', { class: 'hint' }, `Portfolio: ${s.portfolio.name || 'name not shown'}${s.portfolio.id ? ` (ID ${s.portfolio.id})` : ''}`) : null;
+    if (s.status === 'running') return put(now, h('div', { class: 'panel' }, h('h2', {}, `${STEP_LABEL[s.step]}...`), where, pf(s), h('div', { class: 'row' }, meta)));
+    if (s.status === 'paused') return put(now, h('div', { class: 'panel' }, h('h2', {}, 'Paused'), where, pf(s), h('p', {}, 'Nothing happens on the Meta page until you resume.'), h('div', { class: 'row' }, meta)));
     if (s.status === 'waiting') {
       const w = s.wait;
       const extra = w.kind === 'fields' ? fieldItems(s) : w.kind === 'documents' ? await attachList(s) : w.issues ? issueList(w.issues) : null;
-      const next = w.kind === 'review' ? busy(s.review.final ? 'Review and approve' : 'Review this page', () => review(s), 'primary') : busy(CONTINUE[w.kind] || 'Continue', () => command('wf:continue'), 'primary');
-      return put(now, h('div', { class: 'panel wait' }, h('h2', {}, w.title), where, h('p', {}, w.detail), w.errors?.length ? h('div', {}, h('h3', {}, 'Meta says'), h('ul', {}, w.errors.map((e) => h('li', {}, e)))) : null, extra,
+      const next = w.kind === 'review' ? (s.businessReview ? busy('Review and approve', () => review(s, s.businessReview), 'primary') : busy(s.review.final ? 'Review and approve' : 'Review this page', () => review(s), 'primary')) : busy(CONTINUE[w.kind] || 'Continue', () => command('wf:continue'), 'primary');
+      return put(now, h('div', { class: 'panel wait' }, h('h2', {}, w.title), where, pf(s), h('p', {}, w.detail), w.errors?.length ? h('div', {}, h('h3', {}, 'Meta says'), h('ul', {}, w.errors.map((e) => h('li', {}, e)))) : null, extra,
         h('div', { class: 'row' }, next, meta, w.kind === 'profile' ? button('Edit profile', () => ctx.go('profiles', { edit: s.profileId })) : null)));
     }
     const kind = s.status === 'error' ? 'bad' : '';
